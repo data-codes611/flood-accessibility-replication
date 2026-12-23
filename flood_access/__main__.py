@@ -66,6 +66,13 @@ def verify():
     replay.run()
 
 
+def roads():
+    from flood_access.roads import health, underpasses
+
+    health.run()
+    underpasses.run()
+
+
 def test():
     from flood_access.checks import routing
 
@@ -74,7 +81,7 @@ def test():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    stages = [prepare, scan, select, stress, summarize, verify]
+    stages = [prepare, scan, select, stress, summarize, verify, roads]
     commands = {step.__name__: step for step in [test, *stages]}
     parser.add_argument("stage", choices=["all", *commands])
     args = parser.parse_args()
