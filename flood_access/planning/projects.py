@@ -3,11 +3,13 @@
 import numpy as np
 import pandas as pd
 
-from flood_access.routing.multimodal import cases, closures, route
+from flood_access.routing.services import cases, closures
+from flood_access.routing.multimodal import route
 
 SERVICES = ["gp_nhs", "pharmacy", "grocery", "hospital"]
 GEOMETRIES = ["point", "entrance"]
-DEADLINES = [8.5 * 3600, 12.5 * 3600, 17.5 * 3600]
+DEADLINE = 8.5 * 3600
+BUDGET = 1000
 HORIZON = 90 * 60
 CAPS = [2700, 3600, 5400]
 
@@ -16,7 +18,7 @@ def window(lead, cap):
     return np.maximum(0.0, cap - np.minimum(lead, cap)) / 60
 
 
-def solve(model, closed, service, deadline=DEADLINES[0], **options):
+def solve(model, closed, service, deadline=DEADLINE, **options):
     return route(
         model, closed, departure=deadline - HORIZON, budget=HORIZON, service=service, **options
     )
@@ -64,7 +66,7 @@ def projects(model, size=500):
         )
     table = pd.DataFrame(records)
     all_edges = np.concatenate(groups)
-    assert len(np.unique(all_edges)) == len(all_edges), (
-        "Nonoverlapping project cells must partition physical assets"
-    )
+    assert len(np.unique(all_edges)) == len(
+        all_edges
+    ), "Nonoverlapping project cells must partition physical assets"
     return table, groups

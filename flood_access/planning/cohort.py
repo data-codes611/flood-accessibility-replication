@@ -3,11 +3,11 @@
 import numpy as np
 import pandas as pd
 
-from flood_access.routing.multimodal import load_city
+from flood_access.routing.services import load_city
 
 
-def load_paired(city):
-    model = load_city(city)
+def load_paired(city, directory):
+    model = load_city(city, directory)
     d = model["directory"]
     coarse = pd.read_csv(d / "paired_lsoa_origins.csv")
     fine = pd.read_csv(d / "oa_origins.csv")
@@ -25,11 +25,8 @@ def load_paired(city):
 
 def paired_weights(model):
     o = model["origins"]
-    rows = []
-    for level in ["lsoa", "oa"]:
-        for name in ["no_car_households", "households", "unweighted"]:
-            v = np.ones(len(o)) if name == "unweighted" else o[name].values.astype(float)
-            rows.append(v * (o.origin_level == level).values)
-    w = np.stack(rows)
-    assert np.allclose(w[:2].sum(axis=1), w[3:5].sum(axis=1))
+    w = np.stack(
+        [o.no_car_households.values * (o.origin_level == level).values for level in ("lsoa", "oa")]
+    )
+    assert w[0].sum() > 0 and np.isclose(w[0].sum(), w[1].sum())
     return w / w.sum(axis=1)[:, None]

@@ -8,8 +8,8 @@ import pandas as pd
 import shapely
 from shapely.geometry import Polygon
 
-from flood_access.inputs.connections import snap
-from flood_access.inputs.sources import RAW, TO_BNG
+from scipy.spatial import cKDTree
+from flood_access.inputs.sources import TO_BNG
 
 STOPWORDS = {
     "the",
@@ -34,15 +34,26 @@ STOPWORDS = {
 }
 
 
+def snap(frame, net, mode):
+    valid = np.flatnonzero(net[mode])
+    nodes = np.unique(np.r_[net["u"][valid], net["v"][valid]])
+    tree = cKDTree(net["xy"][nodes])
+    # shortcut: densified node snapping approximates entrances; use explicit
+    # entrance/edge splitting if snap sensitivity changes the substantive result.
+    distance, index = tree.query(frame[["x", "y"]].values)
+    frame[mode + "_node"], frame[mode + "_snap_m"] = nodes[index], distance
+    return frame
+
+
 def tokens(name):
     return set(re.findall(r"[a-z0-9]+", str(name).lower())) - STOPWORDS
 
 
-def entrance_representation(model):
+def entrance_representation(model, raw):
     city = model["city"]
     fac = model["facilities"].copy()
-    auxiliary = json.loads((RAW / f"{city}_facility_geometry.json").read_text(encoding="utf-8"))
-    nodes = json.loads((RAW / f"{city}_entrance_nodes.json").read_text(encoding="utf-8"))["nodes"]
+    auxiliary = json.loads((raw / f"{city}_facility_geometry.json").read_text(encoding="utf-8"))
+    nodes = json.loads((raw / f"{city}_entrance_nodes.json").read_text(encoding="utf-8"))["nodes"]
     public = [
         p
         for p in nodes
@@ -135,10 +146,8 @@ def entrance_representation(model):
             )
             rows.append(row)
     result = pd.DataFrame(rows)
-    for mode in ["walk", "car", "cycle"]:
+    for mode in ["walk", "car"]:
         snap(result, model["net"], mode)
     assert set(result.kind) == set(fac.kind)
     audit = pd.DataFrame(audit)
-    audit.to_csv(model["directory"] / "entrance_geometry_audit.csv", index=False)
-    result.to_csv(model["directory"] / "facilities_entrances.csv", index=False)
     return result, audit

@@ -20,29 +20,6 @@ def csr(n, tail, head, cost, edge):
 
 
 @njit(cache=True)
-def shortest(pointer, head, cost, source, limit=np.inf):
-    n = len(pointer) - 1
-    distance = np.full(n, np.inf)
-    predecessor = np.full(n, -1, np.int32)
-    predecessor_arc = np.full(n, -1, np.int64)
-    distance[source] = 0.0
-    queue = [(0.0, np.int64(source))]
-    while queue:
-        value, node = heapq.heappop(queue)
-        if value > distance[node] or value > limit:
-            continue
-        for arc in range(pointer[node], pointer[node + 1]):
-            target = head[arc]
-            candidate = value + cost[arc]
-            if candidate < distance[target] and candidate <= limit:
-                distance[target] = candidate
-                predecessor[target] = node
-                predecessor_arc[target] = arc
-                heapq.heappush(queue, (candidate, np.int64(target)))
-    return distance, predecessor, predecessor_arc
-
-
-@njit(cache=True)
 def latest(
     pointer,
     head,
@@ -144,15 +121,10 @@ def event_incoming(n, nodes):
     return pointer, order
 
 
-def street_csr(net, mode, reverse=False, walk_speed=1.3, car_factor=0.6, cycle_speed=15 / 3.6):
+def street_csr(net, mode, reverse=False, walk_speed=1.3, car_factor=0.6):
+    assert mode in {"walk", "car"}
     index = np.flatnonzero(net[mode])
-    direction = (
-        np.zeros(len(index), np.int32)
-        if mode == "walk"
-        else net[{"car": "direction", "cycle": "cycle_direction", "bus": "bus_direction"}[mode]][
-            index
-        ]
-    )
+    direction = np.zeros(len(index), np.int32) if mode == "walk" else net["direction"][index]
     forward, backward = index[direction >= 0], index[direction <= 0]
     tail = np.r_[net["u"][forward], net["v"][backward]]
     head = np.r_[net["v"][forward], net["u"][backward]]
@@ -162,8 +134,6 @@ def street_csr(net, mode, reverse=False, walk_speed=1.3, car_factor=0.6, cycle_s
         weight /= walk_speed
     elif mode == "car":
         weight /= net["speed"][edge] * car_factor
-    elif mode == "cycle":
-        weight /= cycle_speed
     if reverse:
         tail, head = head, tail
     return csr(len(net["xy"]), tail, head, weight, edge)

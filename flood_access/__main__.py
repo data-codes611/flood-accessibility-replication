@@ -1,92 +1,69 @@
-"""Run the model from the repository root."""
-
-import argparse
-
-from flood_access.inputs.sources import CITIES
+from argparse import ArgumentParser
+from pathlib import Path
 
 
-def prepare():
-    from flood_access.inputs.facilities import prepare_inputs
+def roads(data, output):
+    from .roads.run import run
 
-    prepare_inputs()
+    run(data, output / "roads")
 
 
-def scan():
-    from flood_access.planning import scan
+def review(data, output):
+    from .review.run import run
+    from .review.comparison import comparison
 
+    stats = run(data, output / "roads", output / "review")
+    comparison(stats, output / "review")
+
+
+def journeys(data, output):
+    from .roads.journeys import run
+
+    run(data, output)
+
+
+def transit(data, output):
+    from .inputs.sources import CITIES
+    from .inputs.timetables import timetables
+    from .planning.scan import run
+
+    folder = output / "transit"
+    folder.mkdir(parents=True, exist_ok=True)
     for city in CITIES:
-        scan.run(city)
+        with timetables(data, city, folder) as source:
+            run(city, source, folder)
 
 
-def select():
-    from flood_access.planning import selection
+def select(data, output):
+    from .inputs.sources import CITIES
+    from .planning.selection import select as evaluate
+    from .planning.equity import compare
 
-    for city in CITIES:
-        selection.run(city)
+    from .planning.neighbourhoods import trace
 
-
-def stress():
-    from flood_access.planning import benefits
-    from flood_access.sensitivity import budgets, connectors, profiles
-
-    for city in CITIES:
-        benefits.run(city)
-        profiles.run(city)
-    connectors.run("york")
-    budgets.run()
+    folder = output / "transit"
+    choices = {city: evaluate(city, folder) for city in CITIES}
+    compare(choices.values(), folder)
+    trace(data, folder, choices["york"])
 
 
-def summarize():
-    from flood_access.evaluation import (
-        allocation,
-        choices,
-        coverage,
-        losses,
-        resources,
-        sensitivity,
-        stability,
-    )
-
-    coverage.facilities()
-    coverage.population()
-    coverage.connectors()
-    choices.holdout_and_rules()
-    sensitivity.support_and_sensitivity()
-    resources.costs_and_car_bounds()
-    losses.run()
-    stability.run()
-    allocation.run()
-
-
-def verify():
-    from flood_access.checks import forward, replay, selection
-
-    selection.run()
-    forward.run()
-    replay.run()
-
-
-def roads():
-    from flood_access.roads import health, underpasses
-
-    health.run()
-    underpasses.run()
-
-
-def test():
-    from flood_access.checks import routing
-
-    routing.run()
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    stages = [prepare, scan, select, stress, summarize, verify, roads]
-    commands = {step.__name__: step for step in [test, *stages]}
-    parser.add_argument("stage", choices=["all", *commands])
+def main():
+    steps = {fn.__name__: fn for fn in [roads, review, journeys, transit, select]}
+    parser = ArgumentParser()
+    parser.add_argument("stage", choices=["all", "test", *steps], nargs="?", default="all")
+    parser.add_argument("--data", type=Path, default=Path("data"))
+    parser.add_argument("--output", type=Path, default=Path("results"))
     args = parser.parse_args()
     if not __debug__:
         parser.error("Run without -O to keep scientific checks enabled.")
-    for step in stages if args.stage == "all" else [commands[args.stage]]:
-        print(f"Running {step.__name__}", flush=True)
-        step()
+    if args.stage == "test":
+        from .checks.routing import run
+
+        run()
+        return
+    for fn in steps.values() if args.stage == "all" else [steps[args.stage]]:
+        fn(args.data, args.output)
+
+
+if __name__ == "__main__":
+    main()
